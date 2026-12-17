@@ -27,3 +27,8 @@ dist-ssr
 # local env files
 .env.local
 .env.*.local
+# Personal timesheet exports (Download JSON backups)
+imports/
+
+# Claude Code local config (preview launch settings)
+.claude/
