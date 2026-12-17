@@ -15,6 +15,7 @@
         <TotalsCard
           :prev-year-carry="prevCarry"
           :current-year-total="currentYearTotal"
+          :overtime-off-total="overtimeOffTotal"
           :grand-total="grandTotal"
         />
       </header>
@@ -65,11 +66,16 @@
             :prev-year-carry="prevCarry"
           />
         </section>
-        <aside class="md:col-span-1">
+        <aside class="md:col-span-1 space-y-6">
           <VacationPanel
             v-model:vacation="vacation"
             v-model:workday-hours="workdayHours"
             :stats="vacationComputed"
+          />
+          <OvertimeOffPanel
+            v-model:rows="overtimeOff"
+            :workday-hours="workdayHours"
+            :total-hours="overtimeOffTotal"
           />
         </aside>
       </div>
@@ -91,7 +97,13 @@ import TotalsCard from "./components/TotalsCard.vue";
 import TimesheetPanel from "./components/TimesheetPanel.vue";
 import VacationPanel from "./components/VacationPanel.vue";
 import { usePersistedAppData } from "./lib/persist";
-import type { YearState, TimesheetState, Year } from "./lib/types";
+import OvertimeOffPanel from "./components/OvertimeOffPanel.vue";
+import type {
+  OvertimeOffRow,
+  YearState,
+  TimesheetState,
+  Year,
+} from "./lib/types";
 import {
   defaultVacationState,
   defaultYearState,
@@ -129,8 +141,12 @@ function getTimesheetStateOfYear(year: any): YearState {
   );
 }
 
-// Year totals for TotalsCard
-const yearTotals = computed(() => {
+function sumOvertimeOff(rows: OvertimeOffRow[] | undefined): number {
+  return (rows ?? []).reduce((acc, r) => acc + (r.hours || 0), 0);
+}
+
+// Plus/minus hours entered in the monthly grid, per year.
+const yearWorkedTotals = computed(() => {
   const yTotals: Record<number, number> = {};
   for (const year in getTimesheetStateYears()) {
     const yState = getTimesheetStateOfYear(year);
@@ -146,12 +162,24 @@ const yearTotals = computed(() => {
   return yTotals;
 });
 
+// Overtime balance per year: worked hours minus overtime taken off.
+// This is what carries over into the following years.
+const yearNetTotals = computed(() => {
+  const yTotals: Record<number, number> = {};
+  for (const year in yearWorkedTotals.value) {
+    yTotals[year] =
+      yearWorkedTotals.value[year] -
+      sumOvertimeOff(getTimesheetStateOfYear(year).overtimeOff);
+  }
+  return yTotals;
+});
+
 const currentYearTotal = computed(
-  () => yearTotals.value[selectedYear.value] || 0,
+  () => yearWorkedTotals.value[selectedYear.value] || 0,
 );
 
 function getPrevYearCarry(year: number): number {
-  const totals = yearTotals.value;
+  const totals = yearNetTotals.value;
   const prevYears = Object.keys(totals)
     .map(Number)
     .filter((y) => y < year);
@@ -166,7 +194,21 @@ const prevCarry = computed(() => {
   return getPrevYearCarry(selectedYear.value);
 });
 
-const grandTotal = computed(() => prevCarry.value + currentYearTotal.value);
+// overtime taken off for selected year
+const overtimeOff = computed({
+  get: () => getTimesheetStateOfYear(selectedYear.value).overtimeOff ?? [],
+  set: (rows) => {
+    const year = selectedYear.value;
+    const y = getTimesheetStateOfYear(year);
+    ts.value.years = { ...ts.value.years, [year]: { ...y, overtimeOff: rows } };
+  },
+});
+
+const overtimeOffTotal = computed(() => sumOvertimeOff(overtimeOff.value));
+
+const grandTotal = computed(
+  () => prevCarry.value + currentYearTotal.value - overtimeOffTotal.value,
+);
 
 // workday hours for selected year
 const workdayHours = computed({
