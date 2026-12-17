@@ -1,4 +1,4 @@
-import type { VacationRow, YearMonth } from "./types";
+import type { Month, OvertimeOffRow, VacationRow, YearMonth } from "./types";
 
 export function clampNumber(input: string): number {
   const normalized = input.replace(",", ".");
@@ -130,4 +130,69 @@ export function getLastVacationEndDate(
     return todayStr;
   }
   return lastRow.endDate > todayStr ? lastRow.endDate : todayStr;
+}
+
+// Months (0-based) the timesheet shows for a year: up to the current month
+// in the current year, all twelve otherwise.
+export function visibleMonths(year: number, now = new Date()): number[] {
+  const count = year === now.getFullYear() ? now.getMonth() + 1 : 12;
+  return Array.from({ length: count }, (_, i) => i);
+}
+
+export function sumMonth(days: Month | undefined): number {
+  return Object.values(days ?? {}).reduce((a, b) => a + (b || 0), 0);
+}
+
+export type MonthlyBalancePoint = {
+  month0: number;
+  worked: number; // the month's plus/minus total, as in "Monat Total"
+  compensated: number; // overtime taken off in that month
+  balance: number; // running overtime balance at the end of the month
+};
+
+// Running overtime balance through the year, starting from the carry-over.
+// Time off counts in the month of its date; entries without a date, or
+// dated in another year, count in January / December so none get lost.
+export function buildMonthlyBalance(
+  year: number,
+  months: Record<number, Month>,
+  overtimeOff: OvertimeOffRow[],
+  prevCarry: number,
+  monthIndexes: number[],
+): MonthlyBalancePoint[] {
+  const compensatedByMonth = new Array<number>(12).fill(0);
+  for (const row of overtimeOff) {
+    const [rowYear, rowMonth] = (row.date || "").split("-").map(Number);
+    const month0 = !rowYear || rowYear < year ? 0 : rowYear > year ? 11 : rowMonth - 1;
+    compensatedByMonth[month0] += row.hours || 0;
+  }
+
+  let balance = prevCarry;
+  return monthIndexes.map((month0) => {
+    const worked = sumMonth(months[month0]);
+    const compensated = compensatedByMonth[month0];
+    balance += worked - compensated;
+    return { month0, worked, compensated, balance };
+  });
+}
+
+// Round axis ticks (steps of 1, 2 or 5 × 10^n) covering [min, max].
+export function niceTicks(min: number, max: number, target = 5): number[] {
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const rough = (max - min) / target;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
+  // Start at or below min, stop at the first tick at or above max, so the
+  // axis always covers every value.
+  const ticks: number[] = [];
+  const first = Math.floor(min / step);
+  const lastTick = Math.ceil(max / step);
+  for (let k = first; k <= lastTick; k++) {
+    ticks.push(Math.round(k * step * 1e6) / 1e6);
+  }
+  return ticks;
 }

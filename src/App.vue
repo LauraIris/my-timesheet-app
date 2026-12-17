@@ -77,6 +77,11 @@
             :workday-hours="workdayHours"
             :total-hours="overtimeOffTotal"
           />
+          <OvertimeChart
+            :points="balancePoints"
+            :year="selectedYear"
+            :start-balance="prevCarry"
+          />
         </aside>
       </div>
 
@@ -98,6 +103,8 @@ import TimesheetPanel from "./components/TimesheetPanel.vue";
 import VacationPanel from "./components/VacationPanel.vue";
 import { usePersistedAppData } from "./lib/persist";
 import OvertimeOffPanel from "./components/OvertimeOffPanel.vue";
+import OvertimeChart from "./components/OvertimeChart.vue";
+import { buildMonthlyBalance, visibleMonths } from "./lib/utils";
 import type {
   OvertimeOffRow,
   YearState,
@@ -137,7 +144,9 @@ function getTimesheetStateYears(): Year {
 
 function getTimesheetStateOfYear(year: any): YearState {
   return (
-    getTimesheetStateYears()[year] || defaultYearState(Number(prevCarry.value))
+    // Not prevCarry here: prevCarry reads this function, so using it
+    // would be a circular dependency (it yields NaN before data loads).
+    getTimesheetStateYears()[year] || defaultYearState(0)
   );
 }
 
@@ -205,6 +214,17 @@ const overtimeOff = computed({
 });
 
 const overtimeOffTotal = computed(() => sumOvertimeOff(overtimeOff.value));
+
+// Data for the chart: monthly totals and the running balance.
+const balancePoints = computed(() =>
+  buildMonthlyBalance(
+    selectedYear.value,
+    getTimesheetStateOfYear(selectedYear.value).months ?? {},
+    overtimeOff.value,
+    prevCarry.value,
+    visibleMonths(selectedYear.value),
+  ),
+);
 
 const grandTotal = computed(
   () => prevCarry.value + currentYearTotal.value - overtimeOffTotal.value,
