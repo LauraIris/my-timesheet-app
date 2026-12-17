@@ -17,11 +17,23 @@ export type VacationState = {
   rows: VacationRow[];
 };
 
+// A day (or part of a day) taken off by spending accumulated overtime.
+// Kept apart from `months`, so it lowers the overtime balance without
+// changing the per-month plus/minus totals.
+export type OvertimeOffRow = {
+  id: string;
+  date: string; // ISO date YYYY-MM-DD
+  hours: number;
+  label: string;
+};
+
 export type YearState = {
   months: Record<number, Month>;
   prevYearCarry: number;
   workdayHours: number;
   vacation: VacationState;
+  // Optional: data saved before this feature existed has no such field.
+  overtimeOff?: OvertimeOffRow[];
 };
 
 export const DEFAULT_WORKDAY_HOURS = 8.4;
@@ -43,6 +55,7 @@ export function defaultYearState(
     prevYearCarry,
     workdayHours: DEFAULT_WORKDAY_HOURS,
     vacation: vacationState || defaultVacationState(),
+    overtimeOff: [],
   };
 }
 

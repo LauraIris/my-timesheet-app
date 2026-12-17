@@ -137,6 +137,7 @@ import {
   monthName,
   weekdayShort,
   isWeekend,
+  visibleMonths,
 } from "../lib/utils";
 
 const props = defineProps<{
@@ -189,11 +190,7 @@ function weekdayDayArray(year: number, m0: number) {
   return dayArray(year, m0).filter((d) => !isWeekend(year, m0, d));
 }
 
-const monthsToShow = computed<number[]>(() => {
-  if (props.selectedYear === currentYear)
-    return Array.from({ length: currentMonth0 + 1 }, (_, i) => i);
-  return Array.from({ length: 12 }, (_, i) => i);
-});
+const monthsToShow = computed<number[]>(() => visibleMonths(props.selectedYear));
 
 function isCurrentMonth(m0: number) {
   return props.selectedYear === currentYear && m0 === currentMonth0;
